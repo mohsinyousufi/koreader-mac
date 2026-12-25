@@ -8,7 +8,7 @@ check_ready
 back_up
 edit_settings uninstall
 rm -f "$BACKUP/state.lua" "$BACKUP/state.lua.old"
-for f in $PATCHES $OLD_PATCHES; do rm -f "$DATA/patches/$f" "$DATA/patches/$f.disabled"; done
+for f in $PATCHES $OLD_NIGHT_PATCH; do rm -f "$DATA/patches/$f" "$DATA/patches/$f.disabled"; done
 IFS=:
 for f in $FONTS; do
     if [ "$(readlink "$DATA/fonts/$f")" = "$FONT_SOURCE/$f" ]; then rm "$DATA/fonts/$f"; fi

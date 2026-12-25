@@ -19,6 +19,11 @@ local function same(a, b)
     return true
 end
 
+local function contains(current, applied)
+    for k, v in pairs(applied) do if not current or not same(current[k], v) then return false end end
+    return true
+end
+
 -- Settings that came from us and still have our value go back to what they were.
 local function restore(current, applied, previous)
     for k, v in pairs(applied) do
@@ -36,7 +41,8 @@ if action == "install" then
         for k, v in pairs(ours) do
             previous[k], settings.data[k] = settings.data[k], v
         end
-        state.data = { applied = ours, previous = previous, footer = footer, new_footer = settings.data.footer == nil }
+        state.data = { applied = ours, previous = previous, footer = footer }
+        if not settings.data.footer then state.data.footer_if_new = footer_if_new end
         settings.data.footer = settings.data.footer or footer_if_new
         state.data.previous_footer = {}
         for k, v in pairs(footer) do
@@ -48,8 +54,11 @@ if action == "install" then
 else
     if state.data.applied then
         restore(settings.data, state.data.applied, state.data.previous)
-        if state.data.new_footer then
-            settings.data.footer = nil
+        if state.data.footer_if_new then
+            -- There was no footer before. Remove it whole, unless it was changed since: KOReader can't draw half of one.
+            if contains(settings.data.footer, state.data.footer) and contains(settings.data.footer, state.data.footer_if_new) then
+                settings.data.footer = nil
+            end
         elseif settings.data.footer then
             restore(settings.data.footer, state.data.footer, state.data.previous_footer)
         end

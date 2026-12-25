@@ -3,7 +3,7 @@ APP="${KOREADER_APP:-/Applications/KOReader.app}"
 DATA="${KO_HOME:-$HOME/Library/Application Support/koreader}"
 BACKUP="$DATA/koreader-mac-backup"
 PATCHES="2-apple-book-fonts.lua 2-local-book-style.lua 2-night-colors.lua 2-page-slide.lua"
-OLD_PATCHES="2-night-links.lua" # earlier name of 2-night-colors.lua
+OLD_NIGHT_PATCH="2-night-links.lua" # earlier name of 2-night-colors.lua
 FONTS="Iowan Old Style.ttc:Charter.ttc"
 FONT_SOURCE="/System/Library/Fonts/Supplemental"
 
@@ -24,7 +24,7 @@ back_up() {
     dir="$BACKUP/$(date +%Y%m%d-%H%M%S)-$$"
     mkdir -p "$dir"
     if [ -f "$DATA/settings.reader.lua" ]; then cp -p "$DATA/settings.reader.lua" "$dir/"; fi
-    for f in $PATCHES $OLD_PATCHES; do
+    for f in $PATCHES $OLD_NIGHT_PATCH; do
         if [ -f "$DATA/patches/$f" ]; then cp -p "$DATA/patches/$f" "$dir/"; fi
     done
     echo "Backup: $dir"

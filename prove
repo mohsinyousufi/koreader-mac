@@ -149,6 +149,18 @@ test_installer() { echo "== Installer and uninstaller"
     is "  keeps your later font size" copt_font_size 21
     check "uninstalls again without harm" "$ROOT/uninstall.sh"
 
+    # No footer settings before, and the old night mode add-on turned off.
+    echo 'return {}' > "$settings"
+    echo "-- old" > "$KO_HOME/patches/2-night-links.lua.disabled"
+    check "installs without footer settings" "$ROOT/install.sh"
+    check "  keeps the old night mode add-on turned off under its new name" test -e "$KO_HOME/patches/2-night-colors.lua.disabled" -a ! -e "$KO_HOME/patches/2-night-colors.lua"
+    check "  uninstalls" "$ROOT/uninstall.sh"
+    is "  footer is gone again" footer nil
+    "$ROOT/install.sh" > /dev/null 2>&1
+    sed -i '' 's/\["align"\] = "center"/["align"] = "left"/' "$settings"
+    "$ROOT/uninstall.sh" > /dev/null 2>&1
+    is "  a footer you changed stays" footer.align left
+
     echo 'return { broken' > "$settings"; cp "$settings" "$HOME/before"
     "$ROOT/install.sh" > /dev/null 2>&1 && fail "install.sh accepted a damaged settings file"
     check "leaves a damaged settings file alone" cmp "$settings" "$HOME/before"

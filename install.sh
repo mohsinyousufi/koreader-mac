@@ -18,7 +18,8 @@ back_up
 edit_settings install ${books[@]+"${books[@]}"}
 
 mkdir -p "$DATA/patches" "$DATA/fonts"
-for f in $OLD_PATCHES; do rm -f "$DATA/patches/$f"; done
+if [ -f "$DATA/patches/$OLD_NIGHT_PATCH.disabled" ]; then mv "$DATA/patches/$OLD_NIGHT_PATCH.disabled" "$DATA/patches/2-night-colors.lua.disabled"; fi
+rm -f "$DATA/patches/$OLD_NIGHT_PATCH"
 for f in $PATCHES; do
     target="$DATA/patches/$f"
     # Turned off in KOReader's Patch management menu: update it, but leave it off.
