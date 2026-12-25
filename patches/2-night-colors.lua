@@ -33,35 +33,38 @@ end
 
 local function clamp(v) return v < 0 and 0 or v > 255 and 255 or v end
 
--- `kept` is the page as KOReader draws it, with colours prepared to survive night mode's inversion.
--- `plain` is the same page without that preparation. They differ only where the book's own text,
--- backgrounds or borders are coloured, never in images. There, mirror the brightness but not the tint.
--- (The screen shows 255 - value, so 2 * brightness - colour ends up as colour + 255 - 2 * brightness.)
-local function swapLightAndDark(kept, plain)
-    local k, n = pixels(kept)
-    local p = pixels(plain)
+-- `kept` and `plain` are the same page drawn with and without KOReader's step that makes colours
+-- survive night mode's inversion. They differ only where the book's own text, backgrounds or
+-- borders are coloured, not in images. Mirroring the brightness of that difference, and only
+-- that, swaps light and dark but keeps the tint, also where a translucent image lets some through.
+local function swapLightAndDark(page, kept, plain)
+    local out, n = pixels(page)
+    local k, p = pixels(kept), pixels(plain)
     for i = 0, n - 1 do
-        local v = p[i]
-        if k[i] ~= v then
-            local r, g, b = band(v, 0xFF), band(rshift(v, 8), 0xFF), band(rshift(v, 16), 0xFF)
-            local twice = rshift(r * 77 + g * 150 + b * 29, 7)
-            k[i] = bor(clamp(twice - r), lshift(clamp(twice - g), 8), lshift(clamp(twice - b), 16), 0xFF000000)
+        local a, b = k[i], p[i]
+        if a ~= b then
+            local r, g, bl = band(a, 0xFF), band(rshift(a, 8), 0xFF), band(rshift(a, 16), 0xFF)
+            local brightness = ((r - band(b, 0xFF)) * 77 + (g - band(rshift(b, 8), 0xFF)) * 150
+                + (bl - band(rshift(b, 16), 0xFF)) * 29) / 256
+            out[i] = bor(clamp(r - brightness), lshift(clamp(g - brightness), 8), lshift(clamp(bl - brightness), 16), 0xFF000000)
         end
     end
 end
 
-local plain
+local other
 local orig_drawCurrentView = CreDocument.drawCurrentView
 function CreDocument:drawCurrentView(target, x, y, rect, pos)
     orig_drawCurrentView(self, target, x, y, rect, pos)
     if not Screen.night_mode or not self.render_color or not hasColor(self.buffer) then return end
-    if plain and (plain.w ~= rect.w or plain.h ~= rect.h) then
-        plain:free()
-        plain = nil
+    if other and (other.w ~= rect.w or other.h ~= rect.h) then
+        other:free()
+        other = nil
     end
-    plain = plain or Blitbuffer.new(rect.w, rect.h, Blitbuffer.TYPE_BBRGB32)
-    self._document:drawCurrentPage(plain, true, self._nightmode_images, self._smooth_scaling, Screen.sw_dithering, false)
-    swapLightAndDark(self.buffer, plain)
+    other = other or Blitbuffer.new(rect.w, rect.h, Blitbuffer.TYPE_BBRGB32)
+    -- KOReader keeps colours only while its "Invert Images" setting is on, so draw whichever version is missing.
+    local images = self._nightmode_images and true or false
+    self._document:drawCurrentPage(other, true, images, self._smooth_scaling, Screen.sw_dithering, not images)
+    swapLightAndDark(self.buffer, images and self.buffer or other, images and other or self.buffer)
     target:blitFrom(self.buffer, x, y, 0, 0, rect.w, rect.h)
 end
 

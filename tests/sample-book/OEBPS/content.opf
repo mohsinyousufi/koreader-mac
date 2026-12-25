@@ -7,6 +7,7 @@
 <manifest>
 <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
 <item id="css" href="style.css" media-type="text/css"/>
+<item id="glass" href="glass.png" media-type="image/png"/>
 <item id="png" href="square.png" media-type="image/png"/>
 <item id="tables" href="tables.xhtml" media-type="application/xhtml+xml"/>
 <item id="code" href="code.xhtml" media-type="application/xhtml+xml"/>

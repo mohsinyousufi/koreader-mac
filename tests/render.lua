@@ -21,6 +21,15 @@ local function image(reader)
     end
 end
 
+-- Half-transparent orange on the callout's tint, as the author's light page shows it.
+local function glass()
+    local _, _, box = px.text("Glassy picture")
+    for y = box.y + box.h, Screen:getHeight() - 1 do
+        local c = px.get(box.x + 40, y)
+        if math.abs(c[1] - 242) < 12 and math.abs(c[2] - 182) < 12 and math.abs(c[3] - 122) < 24 then return true end
+    end
+end
+
 T.run(function(reader)
     T.check(Screen.night_mode == night, "KOReader is in " .. os.getenv("TEST_MODE") .. " mode")
     local bg, fg = {}, {}
@@ -30,6 +39,8 @@ T.run(function(reader)
         T.check(contrast >= 4.5, string.format("%-16s %s on %s, contrast %.1f", text, px.show(fg[text]), px.show(bg[text]), contrast))
     end
     T.check(image(reader), "image keeps its own colours")
+
+    T.check(glass(), "translucent image on a tint keeps its colours")
 
     local row, plain = bg["Tinted apple"], bg["Untinted pear"]
     T.check(px.show(row) ~= px.show(plain) and row[3] > row[1], "striped rows are still striped, and still bluish")
@@ -43,6 +54,15 @@ T.run(function(reader)
         end
         local purple = fg["keywordish"]
         T.check(purple[1] > purple[2] and purple[3] > purple[2], "purple code is still purple")
+
+        T.send("ToggleNightmodeImages", false)
+        local same = true
+        for _, text in ipairs(TEXTS) do
+            local b, f = px.text(text)
+            same = same and px.show(b) == px.show(bg[text]) and px.show(f) == px.show(fg[text])
+        end
+        T.check(same, "text and backgrounds look the same with KOReader's Invert Images turned off")
+        T.send("ToggleNightmodeImages", true)
     else
         T.check(px.show(plain) == "#ffffff", "page is white")
         T.check(px.show(row) == "#f1f6fc", "striped row has the author's colour")

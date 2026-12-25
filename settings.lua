@@ -36,8 +36,30 @@ return {
         time = false,
         wifi_status = false,
     },
-    -- Only used if KOReader has no footer settings yet: it needs these to draw one.
-    footer_if_new = {
+    -- KOReader's own defaults. Used if it has no footer settings yet, because it can't draw
+    -- a footer from ours alone. Uninstalling then goes back to these.
+    footer_defaults = {
+        text_font_size = 14,
+        disable_progress_bar = false,
+        all_at_once = false,
+        item_prefix = "icons",
+        page_progress = true,
+        battery = true,
+        book_author = false,
+        book_chapter = false,
+        book_time_to_read = true,
+        book_title = false,
+        bookmark_count = false,
+        chapter_progress = false,
+        chapter_time_to_read = true,
+        frontlight = false,
+        mem_usage = false,
+        pages_left = true,
+        pages_left_book = false,
+        percentage = true,
+        time = true,
+        wifi_status = false,
+        toc_markers = true,
         text_font_face = "./fonts/noto/NotoSans-Regular.ttf",
         text_font_face_index = 0,
         container_height = 14,

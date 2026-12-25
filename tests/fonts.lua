@@ -2,6 +2,15 @@
 local T = dofile(os.getenv("TEST_DIR") .. "/lib.lua")
 
 T.run(function(reader)
+    -- settings.lua repeats these, and a KOReader update could change them.
+    local ours = dofile(os.getenv("TEST_DIR") .. "/../settings.lua").footer_defaults
+    local theirs, wrong = require("apps/reader/modules/readerfooter").default_settings, {}
+    for k, v in pairs(theirs) do
+        -- What is missing counts as off. Battery depends on the Mac.
+        if (ours[k] or false) ~= v and k ~= "battery" then table.insert(wrong, k) end
+    end
+    T.check(#wrong == 0, "footer defaults match KOReader's " .. table.concat(wrong, ", "))
+
     local doc = reader.document
     T.check(doc:getFontFace() == "Iowan Old Style", "book font: " .. tostring(doc:getFontFace()))
     local file = require("libs/libkoreader-cre").getFontFaceFilenameAndFaceIndex("Iowan Old Style")

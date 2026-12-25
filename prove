@@ -7,8 +7,9 @@ ROOT="$(cd "$(dirname "$0")" && pwd -P)"
 export KOREADER_APP="${1:-${KOREADER_APP:-/Applications/KOReader.app}}"
 KOREADER_APP="$(cd "$KOREADER_APP" 2>/dev/null && pwd -P)" || { echo "No KOReader.app at ${1:-/Applications/KOReader.app}" >&2; exit 1; }
 KO="$KOREADER_APP/Contents/koreader"
-WORK="$(mktemp -d "${TMPDIR:-/tmp}/koreader-mac.XXXXXX")"
-WORK="$(cd "$WORK" && pwd -P)"
+# Never go on with an empty path: the trap below deletes this folder.
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/koreader-mac.XXXXXX")" && [ -n "$WORK" ] && WORK="$(cd "$WORK" && pwd -P)" ||
+    { echo "Could not make a temporary folder." >&2; exit 1; }
 trap 'rm -rf "$WORK"' EXIT
 
 # The installer refuses to run while KOReader is open. Your own KOReader may be, and that is fine
@@ -155,11 +156,13 @@ test_installer() { echo "== Installer and uninstaller"
     check "installs without footer settings" "$ROOT/install.sh"
     check "  keeps the old night mode add-on turned off under its new name" test -e "$KO_HOME/patches/2-night-colors.lua.disabled" -a ! -e "$KO_HOME/patches/2-night-colors.lua"
     check "  uninstalls" "$ROOT/uninstall.sh"
-    is "  footer is gone again" footer nil
+    is "  footer has KOReader's own defaults again" footer.time true
+    # Change one thing we set and one we didn't.
     "$ROOT/install.sh" > /dev/null 2>&1
-    sed -i '' 's/\["align"\] = "center"/["align"] = "left"/' "$settings"
+    sed -i '' -e 's/\["align"\] = "center"/["align"] = "left"/' -e 's/\["text_font_size"\] = 11/["text_font_size"] = 20/' "$settings"
     "$ROOT/uninstall.sh" > /dev/null 2>&1
-    is "  a footer you changed stays" footer.align left
+    is "  footer changes you made stay" "footer.align .. s.footer.text_font_size" left20
+    is "  and the rest goes back" footer.disable_progress_bar false
 
     echo 'return { broken' > "$settings"; cp "$settings" "$HOME/before"
     "$ROOT/install.sh" > /dev/null 2>&1 && fail "install.sh accepted a damaged settings file"
@@ -169,11 +172,14 @@ test_installer() { echo "== Installer and uninstaller"
 echo "KOReader $(cat "$KO/git-rev")"
 all="${ONLY:-night light table_bug slide_epub slide_pdf fonts style style_folder installer}"
 for t in $all; do
+    declare -F "test_$t" > /dev/null || { echo "There is no test called $t." >&2; exit 1; }
+done
+for t in $all; do
     while [ "$(jobs -r | wc -l)" -ge 5 ]; do sleep 0.1; done
-    (test_$t) > "$WORK/$t.log" 2>&1 &
+    (test_$t; echo > "$WORK/$t.finished") > "$WORK/$t.log" 2>&1 &
 done
 wait
-for t in $all; do echo; cat "$WORK/$t.log"; done > "$WORK/all.log"
+for t in $all; do echo; cat "$WORK/$t.log"; [ -e "$WORK/$t.finished" ] || fail "$t stopped early"; done > "$WORK/all.log"
 cat "$WORK/all.log"
 echo
 failures=$(grep -c '^  FAIL' "$WORK/all.log")
