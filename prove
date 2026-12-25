@@ -1,0 +1,169 @@
+#!/bin/bash
+# Run every test against a real KOReader, in a throwaway home folder and without opening a window.
+# Usage: ./prove [path to KOReader.app]   e.g. ./prove ~/Downloads/KOReader.app
+# ONLY="style slide_pdf" ./prove runs just those tests.
+set -uo pipefail
+ROOT="$(cd "$(dirname "$0")" && pwd -P)"
+export KOREADER_APP="${1:-${KOREADER_APP:-/Applications/KOReader.app}}"
+KOREADER_APP="$(cd "$KOREADER_APP" 2>/dev/null && pwd -P)" || { echo "No KOReader.app at ${1:-/Applications/KOReader.app}" >&2; exit 1; }
+KO="$KOREADER_APP/Contents/koreader"
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/koreader-mac.XXXXXX")"
+WORK="$(cd "$WORK" && pwd -P)"
+trap 'rm -rf "$WORK"' EXIT
+
+# The installer refuses to run while KOReader is open. Your own KOReader may be, and that is fine
+# here, because these tests use another home folder. FAKE_RUNNING=1 pretends it is open.
+mkdir "$WORK/bin"
+printf '#!/bin/sh\n[ "${FAKE_RUNNING:-0}" = 1 ]\n' > "$WORK/bin/pgrep"
+chmod +x "$WORK/bin/pgrep"
+export PATH="$WORK/bin:$PATH"
+
+(cd "$ROOT/tests/sample-book" && zip -qX0 "$WORK/sample.epub" mimetype && zip -qXr "$WORK/sample.epub" META-INF OEBPS)
+
+pass() { echo "  ok    $1"; }
+fail() { echo "  FAIL  $1"; }
+check() { local what="$1"; shift; if "$@" >/dev/null 2>&1; then pass "$what"; else fail "$what"; fi; }
+
+# Make a fresh home folder with KOReader settings in it, and install into it.
+new_home() { # name, night mode (true/false)
+    export HOME="$WORK/$1" KO_HOME="$WORK/$1/data" KO_MULTIUSER=1
+    mkdir -p "$HOME/Books" "$KO_HOME"
+    cp "$WORK/sample.epub" "$ROOT/tests/sample.pdf" "$HOME/Books/"
+    cat > "$KO_HOME/settings.reader.lua" <<END
+return {
+    night_mode = $2,
+    quickstart_shown_version = 999999999999,
+    kopt_page_scroll = 0, -- PDFs one page at a time
+    plugins_disabled = { statistics = true },
+    sdl_window = { left = 0, top = 0, width = ${WIDTH:-3024}, height = ${HEIGHT:-1842} },
+}
+END
+    "$ROOT/install.sh" > "$HOME/install.log" 2>&1 || { fail "install.sh"; cat "$HOME/install.log"; }
+}
+
+# Open a book in KOReader with a test inside, and show what the test found.
+run_test() { # test file, book
+    local out="$HOME/result"
+    rm -f "$out"
+    echo "dofile(\"$ROOT/tests/$1\")" > "$KO_HOME/patches/2-zz-test.lua"
+    (cd "$KO" && TEST_OUT="$out" TEST_DIR="$ROOT/tests" SDL_VIDEODRIVER=dummy \
+        perl -e 'alarm 180; exec @ARGV' ./luajit reader.lua "$2" > "$HOME/koreader.log" 2>&1)
+    rm -f "$KO_HOME/patches/2-zz-test.lua"
+    grep -v '^DONE$' "$out" 2>/dev/null
+    if ! grep -q '^DONE$' "$out" 2>/dev/null; then fail "$1 did not finish"; tail -20 "$HOME/koreader.log"; fi
+    if grep "Patching failed" "$HOME/koreader.log"; then fail "an add-on did not load"; fi
+}
+
+# Tests. Each has its own home folder, so they can run side by side.
+
+test_night() { echo "== Colours, night mode"
+    new_home night true
+    TEST_MODE=night run_test render.lua "$HOME/Books/sample.epub"
+}
+test_light() { echo "== Colours, light mode"
+    new_home light false
+    TEST_MODE=light run_test render.lua "$HOME/Books/sample.epub"
+    # The same book and settings, without our night mode add-on.
+    local ours="$HOME/result.pages"
+    new_home light-plain false
+    rm "$KO_HOME/patches/2-night-colors.lua"
+    TEST_MODE=light run_test render.lua "$HOME/Books/sample.epub" | grep FAIL
+    check "every page is identical to KOReader without 2-night-colors.lua" cmp "$HOME/result.pages" "$ours"
+}
+test_table_bug() { echo "== The night mode test can fail"
+    new_home night-plain true
+    rm "$KO_HOME/patches/2-night-colors.lua"
+    TEST_MODE=night run_test render.lua "$HOME/Books/sample.epub" > "$HOME/log"
+    check "without 2-night-colors.lua, tinted table rows are reported unreadable" grep "FAIL  Tinted apple" "$HOME/log"
+}
+test_slide_epub() { echo "== Page slide and swipes, EPUB"
+    WIDTH=1512 HEIGHT=921 new_home slide-epub false
+    run_test slide.lua "$HOME/Books/sample.epub"
+}
+test_slide_pdf() { echo "== Page slide and swipes, PDF"
+    WIDTH=1512 HEIGHT=921 new_home slide-pdf false
+    TEST_PDF=1 run_test slide.lua "$HOME/Books/sample.pdf"
+}
+test_fonts() { echo "== Fonts"
+    new_home fonts false
+    echo "  first launch:"; run_test fonts.lua "$HOME/Books/sample.epub"
+    rm -rf "$HOME/Books/sample.sdr"
+    echo "  second launch:"; run_test fonts.lua "$HOME/Books/sample.epub"
+}
+test_style() { echo "== Local styling of synced books"
+    new_home style false
+    TEST_PHASE=1 run_test style.lua "$HOME/Books/sample.epub"
+    TEST_PHASE=2 run_test style.lua "$HOME/Books/sample.epub"
+}
+test_style_folder() { echo "== Local styling, another books folder"
+    new_home style-folder false
+    mkdir -p "$HOME/Real/sample.sdr"
+    ln -s "$HOME/Real" "$HOME/Linked"
+    cp "$HOME/Books/sample.epub" "$HOME/Real/"
+    echo 'return { copt_font_size = 40 }' > "$HOME/Real/sample.sdr/metadata.epub.lua"
+    check "install.sh --books" "$ROOT/install.sh" --books "$HOME/Linked"
+    run_test style-folder.lua "$HOME/Real/sample.epub"
+}
+
+setting() { (cd "$KO" && ./luajit -e "local s = dofile('$KO_HOME/settings.reader.lua') print(s.$1)" 2>&1); }
+is() { local got; got="$(setting "$2")"; if [ "$got" = "$3" ]; then pass "$1"; else fail "$1 ($2 is $got, not $3)"; fi; }
+
+test_installer() { echo "== Installer and uninstaller"
+    export HOME="$WORK/installer" KO_HOME="$WORK/installer/my data"
+    mkdir -p "$KO_HOME/patches" "$KO_HOME/fonts"
+    local settings="$KO_HOME/settings.reader.lua" f
+    echo 'return { copt_font_size = 25, copt_line_spacing = 90, footer = { time = true, align = "left" }, home_dir = "/x" }' > "$settings"
+    cp "$settings" "$HOME/before"
+    echo "-- old" > "$KO_HOME/patches/2-night-links.lua"
+    echo "-- someone else's" > "$KO_HOME/patches/2-other.lua"
+
+    FAKE_RUNNING=1 "$ROOT/install.sh" > "$HOME/log" 2>&1 && fail "install.sh ran while KOReader was open"
+    check "refuses while KOReader is running, and changes nothing" cmp "$settings" "$HOME/before"
+    check "  and says why" grep "KOReader is running" "$HOME/log"
+
+    check "installs" "$ROOT/install.sh"
+    for f in "$ROOT"/patches/*; do check "  $(basename "$f")" cmp "$f" "$KO_HOME/patches/$(basename "$f")"; done
+    check "  replaces the old 2-night-links.lua" test ! -e "$KO_HOME/patches/2-night-links.lua"
+    is "  sets the font size" copt_font_size 18
+    is "  sets the footer" footer.time false
+    is "  keeps other settings" home_dir /x
+    is "  does not choose night mode for you" night_mode nil
+    check "  font is a link to the one in macOS" test "$(readlink "$KO_HOME/fonts/Iowan Old Style.ttc")" = "/System/Library/Fonts/Supplemental/Iowan Old Style.ttc"
+    check "  backed up the settings" cmp "$HOME/before" "$(ls "$KO_HOME"/koreader-mac-backup/*/settings.reader.lua | head -1)"
+
+    # Later, the reader picks another font size and turns an add-on off. Then they update.
+    sed -i '' 's/\["copt_font_size"\] = 18/["copt_font_size"] = 21/' "$settings"
+    mv "$KO_HOME/patches/2-page-slide.lua" "$KO_HOME/patches/2-page-slide.lua.disabled"
+    check "installs again" "$ROOT/install.sh"
+    is "  keeps your later font size" copt_font_size 21
+    check "  keeps an add-on turned off" test ! -e "$KO_HOME/patches/2-page-slide.lua"
+
+    FAKE_RUNNING=1 "$ROOT/uninstall.sh" > /dev/null 2>&1
+    check "uninstall refuses while KOReader is running" test -e "$KO_HOME/patches/2-night-colors.lua"
+    check "uninstalls" "$ROOT/uninstall.sh"
+    check "  only someone else's add-on is left" test "$(ls "$KO_HOME/patches")" = 2-other.lua
+    check "  font links are gone" test -z "$(ls "$KO_HOME/fonts")"
+    is "  line spacing is back" copt_line_spacing 90
+    is "  footer is back" footer.time true
+    is "  settings that were not there are gone" screen_dpi nil
+    is "  keeps your later font size" copt_font_size 21
+    check "uninstalls again without harm" "$ROOT/uninstall.sh"
+
+    echo 'return { broken' > "$settings"; cp "$settings" "$HOME/before"
+    "$ROOT/install.sh" > /dev/null 2>&1 && fail "install.sh accepted a damaged settings file"
+    check "leaves a damaged settings file alone" cmp "$settings" "$HOME/before"
+}
+
+echo "KOReader $(cat "$KO/git-rev")"
+all="${ONLY:-night light table_bug slide_epub slide_pdf fonts style style_folder installer}"
+for t in $all; do
+    while [ "$(jobs -r | wc -l)" -ge 5 ]; do sleep 0.1; done
+    (test_$t) > "$WORK/$t.log" 2>&1 &
+done
+wait
+for t in $all; do echo; cat "$WORK/$t.log"; done > "$WORK/all.log"
+cat "$WORK/all.log"
+echo
+failures=$(grep -c '^  FAIL' "$WORK/all.log")
+if [ "$failures" -gt 0 ]; then echo "FAILED: $failures"; exit 1; fi
+echo "All tests passed: $(grep -c '^  ok' "$WORK/all.log") checks."

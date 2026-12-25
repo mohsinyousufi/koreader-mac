@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id">
+<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+<dc:identifier id="id">koreader-mac-sample</dc:identifier><dc:title>Sample book</dc:title><dc:language>en</dc:language>
+<meta property="dcterms:modified">2026-01-01T00:00:00Z</meta>
+</metadata>
+<manifest>
+<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
+<item id="css" href="style.css" media-type="text/css"/>
+<item id="png" href="square.png" media-type="image/png"/>
+<item id="tables" href="tables.xhtml" media-type="application/xhtml+xml"/>
+<item id="code" href="code.xhtml" media-type="application/xhtml+xml"/>
+<item id="story" href="story.xhtml" media-type="application/xhtml+xml"/>
+</manifest>
+<spine><itemref idref="tables"/><itemref idref="code"/><itemref idref="story"/></spine>
+</package>

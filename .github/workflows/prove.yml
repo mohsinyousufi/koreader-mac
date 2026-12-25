@@ -1,0 +1,30 @@
+name: prove
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 6 * * 1" # weekly, to notice when a KOReader update breaks an add-on
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  prove:
+    runs-on: macos-latest # Apple silicon
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download the newest KOReader nightly
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/koreader/koreader/releases/tags/ota --jq \
+            '[.assets[] | select(.name | test("^koreader-macos-.*-arm64-v.*\\.7z$"))] | sort_by(.created_at) | last | "\(.browser_download_url) \(.digest)"' > asset
+          read -r url digest < asset
+          mkdir "$RUNNER_TEMP/koreader"
+          curl -fsSL -o "$RUNNER_TEMP/koreader.7z" "$url"
+          echo "${digest#sha256:}  $RUNNER_TEMP/koreader.7z" | shasum -a 256 -c
+          tar -xf "$RUNNER_TEMP/koreader.7z" -C "$RUNNER_TEMP/koreader"
+      - run: ./prove "$RUNNER_TEMP/koreader/KOReader.app"

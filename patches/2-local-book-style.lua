@@ -1,15 +1,19 @@
--- Keep this computer's book styling local while ~/Books syncs between devices.
+-- Keep this computer's book styling local while your books folder syncs between devices.
 -- Reading position, highlights, notes and status still live in the synced .sdr files.
 -- Styling chosen here is kept in <koreader data dir>/settings/local_book_style.lua,
 -- and the styling already in a synced .sdr file (phone, e-reader) is written back untouched.
+-- The books folder is ~/Books, or the one given to install.sh with --books.
 -- To undo: delete this file and restart KOReader.
 
 local DataStorage = require("datastorage")
 local DocSettings = require("docsettings")
 local LuaSettings = require("luasettings")
+local ffiUtil = require("ffi/util")
 local util = require("util")
 
-local SYNCED_DIR = os.getenv("HOME") .. "/Books/"
+local books_dir = G_reader_settings:readSetting("local_book_style_dir") or os.getenv("HOME") .. "/Books"
+-- KOReader may open books by the folder's real location, if the books folder is a link.
+local SYNCED_DIRS = { books_dir, ffiUtil.realpath(books_dir) }
 local store = LuaSettings:open(DataStorage:getSettingsDir() .. "/local_book_style.lua")
 
 local STYLE_KEYS = {
@@ -39,7 +43,10 @@ local function split(data)
 end
 
 local function isSynced(path)
-    return path ~= nil and path:sub(1, #SYNCED_DIR) == SYNCED_DIR
+    for _, dir in ipairs(SYNCED_DIRS) do
+        if path and path:sub(1, #dir + 1) == dir .. "/" then return true end
+    end
+    return false
 end
 
 -- Shared styling as last read, by settings table (needed when a book is renamed here).

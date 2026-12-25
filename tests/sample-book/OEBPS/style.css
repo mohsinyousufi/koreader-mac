@@ -1,0 +1,17 @@
+body { margin: 0; }
+h1, h2 { color: #8e0012; }
+h2.banner { background-color: #003366; color: #ffffff; padding: 0.3em; }
+table { border-collapse: collapse; width: 100%; margin: 1em 0; }
+th, td { text-align: left; padding: 0.4em; }
+th { background-color: #dddddd; }
+table.striped tr:nth-of-type(even) { background-color: #f1f6fc; }
+td.yellow { background-color: #ffff00; }
+th.dark { background-color: #003366; color: #ffffff; }
+pre { background-color: #f8f8ff; padding: 0.5em; }
+.keyword { color: #770088; font-weight: bold; }
+.string { color: #aa1111; }
+.number { color: #0000ff; }
+.comment { color: #336633; font-style: italic; }
+.callout { background-color: #fff4e0; border: 2px solid #cc7a00; padding: 0.6em; margin: 1em 0; }
+.callout p { margin: 0.3em 0; }
+img { width: 6em; height: 6em; }
